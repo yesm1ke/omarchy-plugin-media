@@ -22,6 +22,7 @@ BarWidget {
   }
 
   readonly property bool hasMedia: activePlayer !== null && (activePlayer.trackTitle || activePlayer.trackArtist)
+  readonly property bool isPlaying: !!activePlayer && !!activePlayer.isPlaying
   readonly property string playIcon: activePlayer && activePlayer.isPlaying ? "󰏤" : "󰐊"
   readonly property string title: activePlayer ? (activePlayer.trackTitle || "") : ""
   readonly property string artist: activePlayer ? (activePlayer.trackArtist || "") : ""
@@ -139,7 +140,7 @@ BarWidget {
       font.pixelSize: Style.font.body
       Behavior on color {
         enabled: !root.bar || root.bar.foregroundAnimationEnabled
-        ColorAnimation { duration: 160 }
+        ColorAnimation { duration: Style.duration(160) }
       }
     }
 
@@ -167,20 +168,20 @@ BarWidget {
         // position, and snap back when it stops so the next reveal starts clean.
         SequentialAnimation {
           id: scrollAnim
-          running: root.revealed && root.hovered && labelText.needsScroll && !root.popupOpen
+          running: root.revealed && root.hovered && labelText.needsScroll && !root.popupOpen && !root.bar.barHidden && !Style.reduceMotion
           loops: Animation.Infinite
           onRunningChanged: if (!running) labelText.x = 0
           PauseAnimation { duration: 1200 }
           NumberAnimation {
             target: labelText; property: "x"
             from: 0; to: -labelText.implicitWidth
-            duration: Math.max(3000, labelText.implicitWidth * 25)
+            duration: Style.duration(Math.max(3000, labelText.implicitWidth * 25))
             easing.type: Easing.Linear
           }
           NumberAnimation {
             target: labelText; property: "x"
             from: root.labelExtent; to: 0
-            duration: Math.max(1000, root.labelExtent * 25)
+            duration: Style.duration(Math.max(1000, root.labelExtent * 25))
             easing.type: Easing.Linear
           }
         }
@@ -251,13 +252,14 @@ BarWidget {
           color: Style.normalFillFor(root.bar.foreground, Commons.Color.accent)
           borderSpec: Border.controlSpec("normal", root.bar.foreground, Commons.Color.accent)
 
-          Image {
+          // Decode the art at the size it is drawn, not the size the player
+          // serves it at. The popup is built on every monitor at startup.
+          SizedImage {
             anchors.fill: parent
             anchors.margins: Style.space(2)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            source: root.activePlayer && root.activePlayer.trackArtUrl ? root.activePlayer.trackArtUrl : ""
-            visible: source !== ""
+            crop: true
+            url: root.activePlayer && root.activePlayer.trackArtUrl ? root.activePlayer.trackArtUrl : ""
+            visible: url != ""
           }
 
           Text {
@@ -276,7 +278,7 @@ BarWidget {
 
           Text {
             textFormat: Text.PlainText
-            text: root.title || "Nothing playing"
+            text: root.title || I18n.t("media.nothingPlaying")
             color: root.bar.foreground
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.subtitle
@@ -312,6 +314,10 @@ BarWidget {
       Row {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: Style.space(6)
+        // Transport controls keep previous, play, next in every language,
+        // matching their glyphs; media controls are not mirrored.
+        LayoutMirroring.enabled: false
+        LayoutMirroring.childrenInherit: true
 
         Button {
           iconText: "󰒮"
@@ -381,7 +387,7 @@ BarWidget {
             readonly property bool selected: root.activePlayer && player
               && root.mediaService.playerKey(root.activePlayer) === root.mediaService.playerKey(player)
             readonly property bool cursorHere: root.cursorActive && root.cursorIndex === (root.sourceBaseIndex + index)
-            readonly property string sourceTitle: player ? (player.trackTitle || player.identity || player.desktopEntry || "Media source") : "Media source"
+            readonly property string sourceTitle: player ? (player.trackTitle || player.identity || player.desktopEntry || I18n.t("media.mediaSource")) : I18n.t("media.mediaSource")
             readonly property string sourceDetail: player && player.trackArtist ? player.trackArtist : (player && player.identity ? player.identity : "")
 
             width: sourceList.width
