@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -29,6 +28,8 @@ BarWidget {
 
   property bool popupOpen: false
   property bool hovered: false
+  readonly property bool acceptsUnderFullscreen: true
+  readonly property bool scrolling: scrollAnim.running
 
   // Panel-hotkey contract (SUPER+CTRL+1-9 / Bar.qml:findPanelWidget): a widget
   // only gets a slot number if it exposes open()/close()/opened under those
@@ -135,12 +136,15 @@ BarWidget {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: root.playIcon
-      color: activePlayer && activePlayer.isPlaying ? root.bar.barForeground : Qt.darker(root.bar.barForeground, 1.5)
+      // Only the dimming of a paused player is faded here: the bar fades
+      // its foreground itself, and a second fade on top would trail it.
+      property real dim: activePlayer && activePlayer.isPlaying ? 1 : 1.5
+      color: Qt.darker(root.bar.barForeground, dim)
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.body
-      Behavior on color {
+      Behavior on dim {
         enabled: !root.bar || root.bar.foregroundAnimationEnabled
-        ColorAnimation { duration: Style.duration(160) }
+        NumberAnimation { duration: Style.duration(160) }
       }
     }
 
@@ -168,7 +172,7 @@ BarWidget {
         // position, and snap back when it stops so the next reveal starts clean.
         SequentialAnimation {
           id: scrollAnim
-          running: root.revealed && root.hovered && labelText.needsScroll && !root.popupOpen && !root.bar.barHidden && !Style.reduceMotion
+          running: root.revealed && root.hovered && labelText.needsScroll && !root.popupOpen && !!root.bar && !root.bar.barHidden && !root.underFullscreen && !root.bar.sessionLocked && !Style.reduceMotion
           loops: Animation.Infinite
           onRunningChanged: if (!running) labelText.x = 0
           PauseAnimation { duration: 1200 }
@@ -252,19 +256,24 @@ BarWidget {
           color: Style.normalFillFor(root.bar.foreground, Commons.Color.accent)
           borderSpec: Border.controlSpec("normal", root.bar.foreground, Commons.Color.accent)
 
-          // Decode the art at the size it is drawn, not the size the player
-          // serves it at. The popup is built on every monitor at startup.
+          // Decode the art at the size it is drawn, and only while the popup
+          // is visible. The popup is built on every monitor at startup, so
+          // loading art eagerly would fetch, decode, and cache every track
+          // even when the popup is never opened.
           SizedImage {
+            id: albumArt
             anchors.fill: parent
             anchors.margins: Style.space(2)
             crop: true
-            url: root.activePlayer && root.activePlayer.trackArtUrl ? root.activePlayer.trackArtUrl : ""
-            visible: url != ""
+            cache: false
+            url: popup.visible && root.activePlayer && root.activePlayer.trackArtUrl ? root.activePlayer.trackArtUrl : ""
+            visible: String(url) !== ""
           }
 
           Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
-            visible: !root.activePlayer || !root.activePlayer.trackArtUrl
+            visible: albumArt.status !== Image.Ready
             text: "󰝚"
             color: root.bar.foreground
             font.family: root.bar.fontFamily
